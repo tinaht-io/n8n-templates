@@ -1,0 +1,300 @@
+{
+  "name": "Stale deal alert for HubSpot (Slack + email)",
+  "nodes": [
+    {
+      "id": "57ad821e-59a8-481b-81e0-d2ac99df89d9",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1180,
+        -360
+      ],
+      "parameters": {
+        "content": "## Stale deal alert for HubSpot\n\nEvery morning this workflow checks your open HubSpot deals and lists the ones with no activity for a set number of days. You get one Slack message and one email. If nothing is stale, it sends nothing.\n\n### How it works\n1. The schedule starts a run every day at 9 AM.\n2. **Settings** holds everything you can change.\n3. HubSpot returns every deal with its stage, amount and last-modified date.\n4. The code step drops closed deals and deals with no name, then keeps the ones idle longer than your limit.\n5. If any are left, Slack and email get the list with a link to your pipeline.\n\n### Setup\n1. Connect a HubSpot private app token with read access to deals.\n2. Connect Slack and SMTP, or delete the step you don't need.\n3. Open **Settings** and fill in the Slack channel, both email addresses and your HubSpot account ID (the number in your HubSpot URL).\n4. Run it once by hand, then turn it on.\n\n### Customization\n- Change `stale_days` to make the alert stricter or looser.\n- Using custom pipeline stages? Add their IDs to the stage names in the code step, and your closed stage IDs to `closed_stages`.",
+        "width": 480,
+        "height": 760
+      }
+    },
+    {
+      "id": "638b05bc-45d7-4d30-b341-07fe6d89cd5d",
+      "name": "Error handling note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        380,
+        300
+      ],
+      "parameters": {
+        "content": "### If a step fails\nHubSpot, Slack and email each retry 3 times, 5 seconds apart. To get told when a whole run fails, pick an error workflow in this workflow's Settings.",
+        "width": 320,
+        "height": 160,
+        "color": 3
+      }
+    },
+    {
+      "id": "f30f0322-967a-47b1-8235-d94415b32b94",
+      "name": "Every day at 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -620,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "eb2378de-1ab9-4fbe-b2bc-e32dd57119b0",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -420,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c3a138bc-d6f5-409a-94bb-89ce2183b601",
+              "name": "stale_days",
+              "type": "number",
+              "value": 7
+            },
+            {
+              "id": "a2ed1592-87f6-46e1-b5e9-0c91d0bff3b9",
+              "name": "closed_stages",
+              "type": "string",
+              "value": "closedwon,closedlost"
+            },
+            {
+              "id": "d3f0a660-2f3f-4202-b903-9419d4163a0f",
+              "name": "slack_channel",
+              "type": "string",
+              "value": "#sales"
+            },
+            {
+              "id": "7bd1d187-37a9-4ec8-ba26-f3756de47f77",
+              "name": "alert_email_to",
+              "type": "string",
+              "value": "you@example.com"
+            },
+            {
+              "id": "ebe2f7fc-7103-4827-ba68-c6e7c1a637fc",
+              "name": "alert_email_from",
+              "type": "string",
+              "value": "alerts@example.com"
+            },
+            {
+              "id": "22600f57-5012-49df-871e-2402a341d9a7",
+              "name": "hubspot_account_id",
+              "type": "string",
+              "value": "YOUR_HUBSPOT_ACCOUNT_ID"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "7bb8e5c8-4ca8-4691-b56e-1950d2332596",
+      "name": "Get all deals",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.2,
+      "position": [
+        -220,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "authentication": "appToken",
+        "resource": "deal",
+        "operation": "getAll",
+        "returnAll": true,
+        "filters": {
+          "properties": [
+            "dealname",
+            "dealstage",
+            "amount",
+            "hs_lastmodifieddate"
+          ]
+        }
+      }
+    },
+    {
+      "id": "fb8981ba-b76e-4f06-9db8-ad54bc6b3c2f",
+      "name": "Find stale deals",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -20,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Settings come from the \"Settings\" step.\nconst s = $('Settings').first().json;\nconst STALE_DAYS = Number(s.stale_days) || 7;\nconst CLOSED = String(s.closed_stages || '').split(',').map(x => x.trim()).filter(Boolean);\n\n// HubSpot's default stage IDs. Add your own pipeline's stage IDs here if you use custom stages.\nconst stageNames = {\n  appointmentscheduled: 'Appointment scheduled',\n  qualifiedtobuy: 'Qualified to buy',\n  presentationscheduled: 'Presentation scheduled',\n  decisionmakerboughtin: 'Decision maker bought in',\n  contractsent: 'Contract sent',\n  closedwon: 'Closed won',\n  closedlost: 'Closed lost'\n};\n\n// The HubSpot node returns each property as { value, ... } and dates as epoch-millisecond strings.\nconst val = (d, k) => {\n  const p = d.properties?.[k];\n  return (p && typeof p === 'object') ? p.value : p;\n};\nconst toDate = x => (x == null || x === '') ? null : (/^\\d+$/.test(String(x)) ? new Date(Number(x)) : new Date(x));\nconst esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n\nconst now = new Date();\nconst DAY = 1000 * 60 * 60 * 24;\n\nconst stale = $input.all().map(i => i.json).filter(d => {\n  const stage = val(d, 'dealstage') || '';\n  if (CLOSED.includes(stage)) return false;\n  if (!val(d, 'dealname')) return false;\n  const last = toDate(val(d, 'hs_lastmodifieddate'));\n  if (!last) return true;\n  return (now - last) / DAY >= STALE_DAYS;\n}).map(d => {\n  const last = toDate(val(d, 'hs_lastmodifieddate'));\n  const amount = val(d, 'amount');\n  return {\n    name: val(d, 'dealname'),\n    stage: stageNames[val(d, 'dealstage')] || val(d, 'dealstage') || 'Unknown',\n    amount: amount ? `$${amount}` : 'No amount',\n    days_idle: last ? Math.floor((now - last) / DAY) : '?'\n  };\n});\n\nreturn [{\n  json: {\n    stale_deals: stale,\n    stale_count: stale.length,\n    stale_days: STALE_DAYS,\n    report_date: now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),\n    slack_list: stale.map(d => `• *${d.name}*: ${d.stage} (${d.days_idle} days idle, ${d.amount})`).join('\\n'),\n    html_list: stale.map(d => `<li><strong>${esc(d.name)}</strong>: ${esc(d.stage)} | ${d.days_idle} days idle | ${esc(d.amount)}</li>`).join('')\n  }\n}];"
+      }
+    },
+    {
+      "id": "d84997dc-15a1-4338-9460-5f106b13abc4",
+      "name": "Any stale deals?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        180,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ac6cbb63-31bd-403c-aa34-378833e64a83",
+              "leftValue": "={{ $json.stale_count }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9509b89b-d8d6-4378-af8d-b58cb0b81c4a",
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.4,
+      "position": [
+        420,
+        -120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Settings').first().json.slack_channel }}"
+        },
+        "text": "=:warning: *Stale deal alert, {{ $json.report_date }}*\n\n*{{ $json.stale_count }} deal(s) with no activity for {{ $json.stale_days }}+ days:*\n\n{{ $json.slack_list }}\n\n<https://app.hubspot.com/contacts/{{ $('Settings').first().json.hubspot_account_id }}/deals|Review your pipeline>",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      }
+    },
+    {
+      "id": "1a057e43-85cb-4b5c-846f-247ff9356715",
+      "name": "Send email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        420,
+        100
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "fromEmail": "={{ $('Settings').first().json.alert_email_from }}",
+        "toEmail": "={{ $('Settings').first().json.alert_email_to }}",
+        "subject": "={{ $json.stale_count }} stale deal(s) need attention, {{ $json.report_date }}",
+        "html": "=<h2>Stale deal alert, {{ $json.report_date }}</h2>\n<p><strong>{{ $json.stale_count }} deal(s)</strong> with no activity for {{ $json.stale_days }}+ days:</p>\n<ul>\n{{ $json.html_list }}\n</ul>\n<p><a href=\"https://app.hubspot.com/contacts/{{ $('Settings').first().json.hubspot_account_id }}/deals\">Review your pipeline in HubSpot</a></p>",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every day at 9 AM": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Get all deals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get all deals": {
+      "main": [
+        [
+          {
+            "node": "Find stale deals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find stale deals": {
+      "main": [
+        [
+          {
+            "node": "Any stale deals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any stale deals?": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
