@@ -5,6 +5,7 @@ Free n8n workflows from Tinaht Technology Services. Each folder holds the workfl
 | Template | What it does | Needs |
 |---|---|---|
 | [Stale deal alert](stale-deal-alert/) | Every morning, lists the HubSpot deals with no activity for a set number of days, in Slack and by email | HubSpot, plus Slack or SMTP |
+| [Weekly pipeline report (AI)](pipeline-report/) | Every Monday, sends pipeline totals plus an AI health check: rating, summary, stuck deals and actions | HubSpot, an AI model (Ollama or any n8n chat model), plus Slack or SMTP |
 
 More are added as they are cleaned up.
 
