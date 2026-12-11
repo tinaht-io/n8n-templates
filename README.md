@@ -1,0 +1,18 @@
+# n8n templates
+
+Free n8n workflows from Tinaht Technology Services. Each folder holds the workflow file and a README with the setup steps. In n8n, open **Workflows**, then **Import from File**, pick the `.json` file and follow its README.
+
+| Template | What it does | Needs |
+|---|---|---|
+| [Stale deal alert](stale-deal-alert/) | Every morning, lists the HubSpot deals with no activity for a set number of days, in Slack and by email | HubSpot, plus Slack or SMTP |
+
+More are added as they are cleaned up.
+
+## Before you use one
+
+- The files hold no keys, account IDs or email addresses. You connect your own accounts with n8n credentials.
+- Run a workflow once by hand before you turn it on.
+
+## License and support
+
+MIT, see `LICENSE`. Free to use and change. Provided as is, with no support. Want a workflow built or set up for your business? [Contact us](https://tinaht.com/contact).
