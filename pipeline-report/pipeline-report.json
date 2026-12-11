@@ -1,0 +1,360 @@
+{
+  "name": "Weekly pipeline report for HubSpot with AI (Slack + email)",
+  "nodes": [
+    {
+      "id": "19178318-e294-4647-aa74-eca6d77887e6",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1240,
+        -420
+      ],
+      "parameters": {
+        "content": "## Weekly pipeline report for HubSpot (AI)\n\nEvery Monday morning this workflow reads your open HubSpot deals, adds up the numbers and asks an AI model for a short health check. The report goes to Slack and email.\n\n### How it works\n1. The schedule starts a run every Monday at 8 AM.\n2. **Settings** holds everything you can change.\n3. HubSpot returns every deal. The code step drops closed deals and works out the totals, including deals with a close date this month.\n4. The AI rates the pipeline, writes a summary, picks the stuck deals and suggests 2 or 3 actions.\n5. **Build report** checks the AI answer and writes the message. The numbers always come from HubSpot, never from the AI.\n\n### Setup\n1. Connect a HubSpot private app token with read access to deals.\n2. Connect the AI model (see the note above it).\n3. Connect Slack and SMTP, or delete the step you don't need.\n4. Open **Settings** and fill in the Slack channel, both email addresses and your HubSpot account ID.\n5. Run it once by hand, then turn it on.\n\n### Customization\n- `stale_days` sets when a deal counts as stuck.\n- Custom pipeline stages: add their IDs to the stage names in **Summarize deals**, and your closed stage IDs to `closed_stages`.",
+        "width": 500,
+        "height": 860
+      }
+    },
+    {
+      "id": "8c4acf06-70f2-420c-b3c7-909606c80d81",
+      "name": "AI model note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        120,
+        -340
+      ],
+      "parameters": {
+        "content": "### AI model\nSet up for **Ollama**, so deal data stays on your own machine. Add an Ollama credential with your server's address and pick a model you have pulled.\n\nPrefer OpenAI, Claude or another provider? Delete **Ollama Chat Model** and connect that provider's chat model to **AI health check**. Nothing else changes.",
+        "width": 340,
+        "height": 220,
+        "color": 7
+      }
+    },
+    {
+      "id": "dcfc595b-8982-4179-acb0-d42e2a6b5478",
+      "name": "Error handling note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        600,
+        320
+      ],
+      "parameters": {
+        "content": "### If a step fails\nHubSpot, Slack and email retry 3 times. If the AI step fails, the report still goes out with the numbers and a note. To get told when a whole run fails, pick an error workflow in this workflow's Settings.",
+        "width": 340,
+        "height": 180,
+        "color": 3
+      }
+    },
+    {
+      "id": "878dffe5-e000-4a9a-93c3-639814fcc028",
+      "name": "Every Monday at 8 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -660,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "92cf767d-4e06-4348-ac9a-6799e62dbfb1",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -460,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "febed396-4a09-4cde-8d26-9c366a2814bf",
+              "name": "stale_days",
+              "type": "number",
+              "value": 7
+            },
+            {
+              "id": "4d0cb522-622b-4056-a89b-5a0309f7c209",
+              "name": "closed_stages",
+              "type": "string",
+              "value": "closedwon,closedlost"
+            },
+            {
+              "id": "80003699-31d8-4b26-92de-41d782c07d87",
+              "name": "slack_channel",
+              "type": "string",
+              "value": "#sales"
+            },
+            {
+              "id": "df4d1499-fb00-4007-9cff-a813b13dcedb",
+              "name": "alert_email_to",
+              "type": "string",
+              "value": "you@example.com"
+            },
+            {
+              "id": "ec157612-9c37-4738-8f2e-cc0c23811240",
+              "name": "alert_email_from",
+              "type": "string",
+              "value": "reports@example.com"
+            },
+            {
+              "id": "43d0332b-cbbb-4d26-a728-d9190878bdbf",
+              "name": "hubspot_account_id",
+              "type": "string",
+              "value": "YOUR_HUBSPOT_ACCOUNT_ID"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fff343c6-7c8e-4d45-b05d-f8763c562b42",
+      "name": "Get all deals",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.2,
+      "position": [
+        -260,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "authentication": "appToken",
+        "resource": "deal",
+        "operation": "getAll",
+        "returnAll": true,
+        "filters": {
+          "properties": [
+            "dealname",
+            "dealstage",
+            "amount",
+            "hs_lastmodifieddate",
+            "closedate"
+          ]
+        }
+      }
+    },
+    {
+      "id": "f46e298d-0564-429f-99cd-c622e23816fa",
+      "name": "Summarize deals",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -60,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Settings come from the \"Settings\" step.\nconst s = $('Settings').first().json;\nconst STALE_DAYS = Number(s.stale_days) || 7;\nconst CLOSED = String(s.closed_stages || '').split(',').map(x => x.trim()).filter(Boolean);\n\n// HubSpot's default stage IDs. Add your own pipeline's stage IDs here if you use custom stages.\nconst stageNames = {\n  appointmentscheduled: 'Appointment scheduled',\n  qualifiedtobuy: 'Qualified to buy',\n  presentationscheduled: 'Presentation scheduled',\n  decisionmakerboughtin: 'Decision maker bought in',\n  contractsent: 'Contract sent',\n  closedwon: 'Closed won',\n  closedlost: 'Closed lost'\n};\n\n// The HubSpot node returns each property as { value, ... } and dates as epoch-millisecond strings.\nconst val = (d, k) => {\n  const p = d.properties?.[k];\n  return (p && typeof p === 'object') ? p.value : p;\n};\nconst toDate = x => (x == null || x === '') ? null : (/^\\d+$/.test(String(x)) ? new Date(Number(x)) : new Date(x));\nconst money = n => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });\nconst fmt = d => d ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : null;\n\nconst now = new Date();\nconst DAY = 1000 * 60 * 60 * 24;\n\nconst deals = $input.all().map(i => i.json)\n  .filter(d => val(d, 'dealname') && !CLOSED.includes(val(d, 'dealstage') || ''))\n  .map(d => {\n    const last = toDate(val(d, 'hs_lastmodifieddate'));\n    const close = toDate(val(d, 'closedate'));\n    const amount = parseFloat(val(d, 'amount'));\n    return {\n      name: val(d, 'dealname'),\n      stage: stageNames[val(d, 'dealstage')] || val(d, 'dealstage') || 'Unknown',\n      amount: isNaN(amount) ? null : amount,\n      days_since_last_change: last ? Math.floor((now - last) / DAY) : null,\n      close_date: fmt(close),\n      closes_this_month: !!close && close.getFullYear() === now.getFullYear() && close.getMonth() === now.getMonth()\n    };\n  });\n\nconst total = deals.reduce((sum, d) => sum + (d.amount || 0), 0);\nconst closing = deals.filter(d => d.closes_this_month);\nconst closingTotal = closing.reduce((sum, d) => sum + (d.amount || 0), 0);\nconst today = now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });\n\nconst prompt = `Review this sales pipeline. Reply with one JSON object and nothing else, with exactly these fields:\n{\n  \"health\": \"Healthy\" or \"Needs attention\" or \"At risk\",\n  \"summary\": \"2 or 3 sentences on the state of the pipeline\",\n  \"at_risk_deals\": [\"names of deals that look stuck, copied exactly from the list\"],\n  \"recommended_actions\": [\"2 or 3 specific actions for this week\"]\n}\n\nRules:\n- Today is ${today}.\n- A deal is stuck only if days_since_last_change is ${STALE_DAYS} or more. A deal changed in the last ${STALE_DAYS} days is not at risk, whatever its stage.\n- Don't suggest contacting someone about a deal changed in the last ${STALE_DAYS} days.\n- A missing amount or close date can be mentioned once. It doesn't make a deal stuck.\n- Use only the deals below. Don't invent deals, people or numbers.\n\nOpen deals: ${deals.length}\nTotal value: $${money(total)}\nDeals: ${JSON.stringify(deals)}`;\n\nreturn [{\n  json: {\n    deals,\n    total_deals: deals.length,\n    total_value_display: money(total),\n    closing_count: closing.length,\n    closing_value_display: money(closingTotal),\n    report_date: today,\n    prompt\n  }\n}];"
+      }
+    },
+    {
+      "id": "06bd18c2-aa1d-4c76-ba61-c655b565822d",
+      "name": "AI health check",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        160,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.prompt }}",
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "You are a sales pipeline analyst. Reply with valid JSON only: no markdown, no explanation."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "06f2a328-da3f-4403-b808-55efc95fe365",
+      "name": "Ollama Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        180,
+        220
+      ],
+      "parameters": {
+        "model": "llama3.2",
+        "options": {
+          "temperature": 0
+        }
+      }
+    },
+    {
+      "id": "67f868cf-134e-4e21-b980-9ef4d0bc8983",
+      "name": "Build report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        420,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Turns the AI answer into the report. If the AI step failed or gave no usable JSON,\n// the report still goes out with the numbers, which come from HubSpot, not the AI.\nconst s = $('Settings').first().json;\nconst data = $('Summarize deals').first().json;\nconst raw = $input.first().json;\nconst text = String(raw.text ?? raw.response ?? raw.output ?? '');\n\nlet ai = null;\ntry {\n  const start = text.indexOf('{');\n  const end = text.lastIndexOf('}');\n  if (start !== -1 && end > start) ai = JSON.parse(text.slice(start, end + 1));\n} catch (e) { ai = null; }\n\nconst esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst names = new Set(data.deals.map(d => d.name));\nconst HEALTH = ['Healthy', 'Needs attention', 'At risk'];\n\nconst health = ai && HEALTH.includes(ai.health) ? ai.health : 'Not rated';\nconst summary = ai && typeof ai.summary === 'string' && ai.summary.trim()\n  ? ai.summary.trim()\n  : 'The AI step gave no usable answer this week. The numbers above come straight from HubSpot.';\n// Slack and HTML both need &, < and > escaped.\n// Keep only deal names that really exist, so the AI can't invent one.\nconst atRisk = ai && Array.isArray(ai.at_risk_deals) ? ai.at_risk_deals.filter(n => names.has(n)) : [];\nconst actions = ai && Array.isArray(ai.recommended_actions)\n  ? ai.recommended_actions.filter(a => typeof a === 'string' && a.trim()).slice(0, 3)\n  : [];\n\nconst link = `https://app.hubspot.com/contacts/${s.hubspot_account_id}/deals`;\nconst closing = `${data.closing_count} deal(s), $${data.closing_value_display}`;\n\nconst slack = [\n  `:bar_chart: *Weekly pipeline report, ${data.report_date}*`,\n  '',\n  `*Health:* ${esc(health)}`,\n  `*Open deals:* ${data.total_deals}`,\n  `*Pipeline value:* $${data.total_value_display}`,\n  `*Close date this month:* ${closing}`,\n  '',\n  `*Summary:* ${esc(summary)}`,\n  '',\n  `*At risk:* ${atRisk.length ? atRisk.map(esc).join(', ') : 'None'}`,\n  ...(actions.length ? ['', '*This week:*', ...actions.map((a, i) => `${i + 1}. ${esc(a)}`)] : []),\n  '',\n  `<${link}|View your pipeline>`\n].join('\\n');\n\nconst html = `<h2>Weekly pipeline report, ${esc(data.report_date)}</h2>\n<table style=\"font-family:Arial,sans-serif;font-size:14px;border-collapse:collapse;\">\n<tr><td style=\"padding:4px 12px 4px 0;\"><strong>Health</strong></td><td>${esc(health)}</td></tr>\n<tr><td style=\"padding:4px 12px 4px 0;\"><strong>Open deals</strong></td><td>${data.total_deals}</td></tr>\n<tr><td style=\"padding:4px 12px 4px 0;\"><strong>Pipeline value</strong></td><td>$${esc(data.total_value_display)}</td></tr>\n<tr><td style=\"padding:4px 12px 4px 0;\"><strong>Close date this month</strong></td><td>${esc(closing)}</td></tr>\n</table>\n<p><strong>Summary:</strong> ${esc(summary)}</p>\n<p><strong>At risk:</strong> ${atRisk.length ? atRisk.map(esc).join(', ') : 'None'}</p>\n${actions.length ? `<p><strong>This week:</strong></p><ol>${actions.map(a => `<li>${esc(a)}</li>`).join('')}</ol>` : ''}\n<p><a href=\"${esc(link)}\">View your pipeline in HubSpot</a></p>`;\n\nreturn [{ json: { health, summary, at_risk_deals: atRisk, recommended_actions: actions, ai_ok: !!ai, report_date: data.report_date, slack_text: slack, email_html: html } }];"
+      }
+    },
+    {
+      "id": "82edebdf-742e-4890-ab23-0bfde5c1bbbc",
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.4,
+      "position": [
+        660,
+        -120
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Settings').first().json.slack_channel }}"
+        },
+        "text": "={{ $json.slack_text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      }
+    },
+    {
+      "id": "c0c9d96b-c3b3-40e2-9cd1-0df02a120b29",
+      "name": "Send email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        660,
+        100
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "fromEmail": "={{ $('Settings').first().json.alert_email_from }}",
+        "toEmail": "={{ $('Settings').first().json.alert_email_to }}",
+        "subject": "=Weekly pipeline report, {{ $json.report_date }}",
+        "html": "={{ $json.email_html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every Monday at 8 AM": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Get all deals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get all deals": {
+      "main": [
+        [
+          {
+            "node": "Summarize deals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize deals": {
+      "main": [
+        [
+          {
+            "node": "AI health check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI health check",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI health check": {
+      "main": [
+        [
+          {
+            "node": "Build report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build report": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
